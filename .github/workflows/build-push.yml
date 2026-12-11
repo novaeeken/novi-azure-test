@@ -1,0 +1,41 @@
+name: Build and push dotNOVI v1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      ACR_NAME: acrnoviazuretest
+      RESOURCE_GROUP: rg-devops-student-test
+      IMAGE_TAG: v1
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Login to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to ACR
+        run: |
+          az acr login --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP"
+          LOGIN_SERVER=$(az acr show --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP" --query loginServer --output tsv)
+          test -n "$LOGIN_SERVER"
+          echo "IMAGE=$LOGIN_SERVER/dotnovi:$IMAGE_TAG" >> "$GITHUB_ENV"
+
+      - name: Build image
+        run: docker build --build-arg APP_COMMIT_SHA="$GITHUB_SHA" --tag "$IMAGE" .
+
+      - name: Push image
+        run: docker push "$IMAGE"
